@@ -13,6 +13,9 @@ on:
         default: '1000'
         type: string
 
+permissions:
+  contents: write
+
 jobs:
   load-test:
     runs-on: ubuntu-latest
@@ -25,10 +28,22 @@ jobs:
       - name: Install k6
         uses: grafana/setup-k6-action@v1
 
+      - name: Reset stop flag
+        # מאפס את דגל העצירה בתחילת כל ריצה, כדי שריצה חדשה לא תיעצר מיד
+        # בגלל דגל ישן שנשאר דלוק מריצה קודמת
+        run: |
+          echo "0" > stop.flag
+          git config user.email "actions@github.com"
+          git config user.name "load-test-bot"
+          git add stop.flag
+          git commit -m "Reset stop flag [skip ci]" || echo "no change"
+          git push
+
       - name: Run load test
         env:
           TARGET_URL: ${{ inputs.url }}
           VUS: ${{ inputs.vus }}
+          STOP_URL: https://raw.githubusercontent.com/${{ github.repository }}/main/stop.flag
         run: k6 run --out json=results.json k6-script.js
 
       - name: Add summary to job page

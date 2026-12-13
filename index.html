@@ -226,9 +226,11 @@ async function gh(path, token, opts={}){
   return res;
 }
 
-let currentRunId = null, stopRequested = false, cancelSent = false, curRepo = '', curToken = '';
+let currentRunId = null, currentRunStatus = null, stopRequested = false, softStopAt = null, cancelSent = false, curRepo = '', curToken = '';
 
-async function requestCancel(){
+// עצירה "קשה" דרך GitHub - עוצרת מיד אבל מדלגת על שלבי סיכום/העלאה. משמשת רק
+// כשהריצה עוד לא התחילה בפועל (queued, שום דבר לא ירוץ בכל מקרה) או כגיבוי אחרון.
+async function requestHardCancel(){
   if (!currentRunId || cancelSent) return;
   cancelSent = true;
   const res = await gh(`/repos/${curRepo}/actions/runs/${currentRunId}/cancel`, curToken, {method:'POST'});
@@ -236,6 +238,27 @@ async function requestCancel(){
     cancelSent = false;
     setStatus('לא הצלחתי לעצור (' + res.status + '). אפשר לעצור ידנית מעמוד ה-Run בגיטהב.', 'err');
   }
+}
+
+// עצירה "רכה": מעדכנים את stop.flag בריפו ל-1. ה-k6 שרץ עכשיו בודק את הקובץ
+// הזה כל כמה שניות, ועוצר את עצמו בצורה מסודרת - כך שהריצה מסתיימת כרגיל
+// וכן נכתב סיכום, בניגוד לעצירה הקשה.
+async function requestSoftStop(repo, token){
+  try{
+    const getRes = await gh(`/repos/${repo}/contents/stop.flag?ref=main`, token);
+    if (!getRes.ok) return false;
+    const info = await getRes.json();
+    const putRes = await gh(`/repos/${repo}/contents/stop.flag`, token, {
+      method:'PUT',
+      body: JSON.stringify({
+        message: 'Request stop [skip ci]',
+        content: btoa('1\n'),
+        sha: info.sha,
+        branch: 'main'
+      })
+    });
+    return putRes.ok;
+  } catch(e){ return false; }
 }
 
 async function pollRun(repo, token, afterISO){
@@ -248,7 +271,16 @@ async function pollRun(repo, token, afterISO){
     if (!run) continue;
 
     currentRunId = run.id;
-    if (stopRequested) await requestCancel();
+    currentRunStatus = run.status;
+
+    if (stopRequested && run.status === 'queued'){
+      // עוד שום דבר לא התחיל לרוץ - אין טעם לחכות ל-k6, עוצרים ישירות
+      await requestHardCancel();
+    }
+    // גיבוי: אם ביקשנו עצירה רכה ועברו 40 שניות והריצה עדיין פעילה, עוצרים בכוח
+    if (stopRequested && softStopAt && run.status !== 'completed' && (Date.now() - softStopAt > 40000)){
+      await requestHardCancel();
+    }
 
     if (run.status !== 'completed'){
       const label = stopRequested ? 'עוצר את הבדיקה...'
@@ -261,12 +293,24 @@ async function pollRun(repo, token, afterISO){
       continue;
     }
 
-    const cancelled = run.conclusion === 'cancelled';
+    const hardCancelled = run.conclusion === 'cancelled';
+    const stoppedWithResults = stopRequested && !hardCancelled;
     const okRun = run.conclusion === 'success';
+    let label, linkText;
+    if (hardCancelled){
+      label = ' הבדיקה נעצרה ללא סיכום (העצירה תפסה אותה לפני שהתחילה לרוץ בפועל).';
+      linkText = 'צפייה בריצה ←';
+    } else if (stoppedWithResults){
+      label = ' הבדיקה נעצרה, והסיכום מוכן.';
+      linkText = 'צפייה בתוצאות (RPS, זמני תגובה, כשלים) ←';
+    } else {
+      label = ` הבדיקה הסתיימה (${run.conclusion}).`;
+      linkText = 'צפייה בתוצאות המלאות (RPS, זמני תגובה, כשלים) ←';
+    }
     setStatus(
-      dot(okRun ? 'ok' : 'fail') + (cancelled ? ' הבדיקה נעצרה.' : ` הבדיקה הסתיימה (${run.conclusion}).`) + '<br>' +
-      `<a href="${run.html_url}" target="_blank">${cancelled ? 'צפייה בריצה ←' : 'צפייה בתוצאות המלאות (RPS, זמני תגובה, כשלים) ←'}</a>`,
-      okRun ? 'ok' : 'err'
+      dot(hardCancelled ? 'fail' : (okRun || stoppedWithResults) ? 'ok' : 'fail') + label + '<br>' +
+      `<a href="${run.html_url}" target="_blank">${linkText}</a>`,
+      hardCancelled ? 'err' : 'ok'
     );
     return;
   }
@@ -277,9 +321,17 @@ const stopBtn = $('stopBtn');
 stopBtn.addEventListener('click', async () => {
   stopRequested = true;
   stopBtn.disabled = true;
-  if (currentRunId){
-    setStatus(dot('pending') + ' שולח בקשת עצירה...', 'ok');
-    await requestCancel();
+  if (currentRunId && currentRunStatus === 'queued'){
+    setStatus(dot('pending') + ' הריצה עוד לא התחילה - עוצר ישירות...', 'ok');
+    await requestHardCancel();
+  } else if (currentRunId){
+    softStopAt = Date.now();
+    setStatus(dot('pending') + ' שולח בקשת עצירה מסודרת...', 'ok');
+    const ok = await requestSoftStop(curRepo, curToken);
+    if (!ok){
+      setStatus('לא הצלחתי לעדכן את דגל העצירה — עוצר ישירות (בלי סיכום).', 'err');
+      await requestHardCancel();
+    }
   } else {
     setStatus(dot('pending') + ' העצירה תתבצע ברגע שהריצה תתחיל...', 'ok');
   }
@@ -303,7 +355,7 @@ btn.addEventListener('click', async () => {
   }
 
   btn.disabled = true;
-  currentRunId = null; stopRequested = false; cancelSent = false; curRepo = repo; curToken = token;
+  currentRunId = null; currentRunStatus = null; stopRequested = false; softStopAt = null; cancelSent = false; curRepo = repo; curToken = token;
   const startedAt = new Date().toISOString();
   setStatus(dot('pending') + ' שולח בקשת הפעלה ל-GitHub...', 'ok');
 
