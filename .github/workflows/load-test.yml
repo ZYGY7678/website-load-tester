@@ -43,7 +43,8 @@ jobs:
         env:
           TARGET_URL: ${{ inputs.url }}
           VUS: ${{ inputs.vus }}
-          STOP_URL: https://raw.githubusercontent.com/${{ github.repository }}/main/stop.flag
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: k6 run --out json=results.json k6-script.js
 
       - name: Add summary to job page

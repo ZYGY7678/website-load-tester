@@ -4,7 +4,8 @@ import exec from 'k6/execution';
 
 const TARGET_URL = __ENV.TARGET_URL;
 const VUS = parseInt(__ENV.VUS || '1000', 10);
-const STOP_URL = __ENV.STOP_URL; // raw.githubusercontent.com/.../stop.flag
+const GH_TOKEN = __ENV.GH_TOKEN;
+const GH_REPO = __ENV.GH_REPO;
 const RAMP_UP = '10s';     // עלייה הדרגתית קבועה, לא לזנק ישר לכל העומס
 const MAX_RUN = '5h40m';   // "אינסופי" לכל צורך מעשי - נעצר רק כשלוחצים עצור
 
@@ -41,12 +42,17 @@ export function loadTest() {
 }
 
 // VU ייעודי שבודק כל כמה שניות אם התבקשה עצירה, ועוצר את הריצה בצורה מסודרת
-// (כדי שהריצה תסתיים "בעצמה" ולא תיעצר ע"י GitHub, שמדלג על שלבי סיכום/העלאה)
+// (כדי שהריצה תסתיים "בעצמה" ולא תיעצר ע"י GitHub, שמדלג על שלבי סיכום/העלאה).
+// קוראים דרך ה-API של GitHub (לא raw.githubusercontent.com) כי ל-CDN של
+// raw.githubusercontent.com יש קאש שמתעלם מפרמטרי query ומגיש תוכן ישן.
 export function watchStop() {
-  if (STOP_URL) {
+  if (GH_TOKEN && GH_REPO) {
     try {
-      const res = http.get(STOP_URL + '?t=' + Date.now() + Math.random(), {
-        headers: { 'Cache-Control': 'no-cache' },
+      const res = http.get(`https://api.github.com/repos/${GH_REPO}/contents/stop.flag?ref=main`, {
+        headers: {
+          'Authorization': 'Bearer ' + GH_TOKEN,
+          'Accept': 'application/vnd.github.v3.raw',
+        },
       });
       if (res.status === 200 && res.body.trim() === '1') {
         exec.test.abort('נעצר ע"י המשתמש');
