@@ -142,10 +142,49 @@
   }
   footer{margin-top:22px;color:var(--muted);font-size:12px;text-align:center;line-height:1.7;}
   footer a{color:var(--muted);}
+
+  #lockScreen{
+    min-height:100vh;
+    width:100%;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    position:fixed;
+    inset:0;
+    background:var(--bg);
+    z-index:50;
+  }
+  .lock-card{
+    width:100%;
+    max-width:340px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:26px 24px;
+    text-align:center;
+  }
+  .lock-card .tag{text-align:center;margin-bottom:14px;}
+  .lock-card input{text-align:center;letter-spacing:.15em;font-size:17px;}
+  .lock-card button{margin-top:12px;}
+  .lock-err{color:var(--danger);font-size:13px;margin-top:10px;display:none;}
+  #app{display:none;}
 </style>
 </head>
 <body>
-<div class="wrap">
+
+<div id="lockScreen">
+  <div class="lock-card">
+    <p class="tag">// הזדהות נדרשת</p>
+    <label for="sitePassword">סיסמה לכניסה לכלי</label>
+    <div class="row" style="margin-top:8px;">
+      <input type="password" id="sitePassword" autocomplete="off">
+    </div>
+    <button id="unlockBtn">כניסה</button>
+    <p class="lock-err" id="lockErr">סיסמה שגויה.</p>
+  </div>
+</div>
+
+<div class="wrap" id="app">
 
   <header>
     <p class="tag">// load-test console</p>
@@ -195,6 +234,29 @@
 
 <script>
 const $ = id => document.getElementById(id);
+
+// מסך סיסמה - הגנה בסיסית בלבד שמסננת כניסה מקרית, לא אבטחה אמיתית:
+// הקוד הזה גלוי לכל מי שפותח "הצג מקור" בדפדפן. ההגנה האמיתית היא טוקן
+// ה-GitHub עצמו, שבלעדיו אי אפשר להפעיל שום דבר גם אם נכנסים לדף.
+const SITE_PASSWORD = '218578151';
+const unlockErr = $('lockErr');
+function tryUnlock(){
+  const val = $('sitePassword').value;
+  if (val === SITE_PASSWORD){
+    sessionStorage.setItem('lt_unlocked', '1');
+    $('lockScreen').style.display = 'none';
+    $('app').style.display = 'block';
+  } else {
+    unlockErr.style.display = 'block';
+  }
+}
+if (sessionStorage.getItem('lt_unlocked') === '1'){
+  $('lockScreen').style.display = 'none';
+  $('app').style.display = 'block';
+}
+$('unlockBtn').addEventListener('click', tryUnlock);
+$('sitePassword').addEventListener('keydown', e => { if (e.key === 'Enter') tryUnlock(); });
+
 const statusEl = $('status');
 const btn = $('runBtn');
 
