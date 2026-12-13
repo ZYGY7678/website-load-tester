@@ -112,6 +112,8 @@
   }
   button:hover{filter:brightness(1.07);}
   button:active{transform:scale(0.99);}
+  button.stop{background:transparent;border:1px solid var(--danger);color:var(--danger);}
+  button.stop:disabled{border-color:var(--line);color:var(--muted);}
   button:disabled{background:var(--line);color:var(--muted);cursor:not-allowed;}
   .status{
     margin-top:18px;
@@ -189,6 +191,7 @@
       </div>
     </div>
     <button id="runBtn">הפעל בדיקת עומס</button>
+    <button id="stopBtn" class="stop" style="display:none">עצור בדיקה</button>
   </div>
 
   <div class="status" id="status"></div>
@@ -232,6 +235,18 @@ async function gh(path, token, opts={}){
   return res;
 }
 
+let currentRunId = null, stopRequested = false, cancelSent = false, curRepo = '', curToken = '';
+
+async function requestCancel(){
+  if (!currentRunId || cancelSent) return;
+  cancelSent = true;
+  const res = await gh(`/repos/${curRepo}/actions/runs/${currentRunId}/cancel`, curToken, {method:'POST'});
+  if (res.status !== 202 && res.status !== 409){
+    cancelSent = false;
+    setStatus('לא הצלחתי לעצור (' + res.status + '). אפשר לעצור ידנית מעמוד ה-Run בגיטהב.', 'err');
+  }
+}
+
 async function pollRun(repo, token, afterISO){
   for (let i=0; i<360; i++){
     await new Promise(r => setTimeout(r, i < 10 ? 2000 : 5000));
@@ -241,25 +256,43 @@ async function pollRun(repo, token, afterISO){
     const run = (data.workflow_runs||[]).find(r => new Date(r.created_at) >= new Date(afterISO));
     if (!run) continue;
 
+    currentRunId = run.id;
+    if (stopRequested) await requestCancel();
+
     if (run.status !== 'completed'){
+      const label = stopRequested ? 'עוצר את הבדיקה...'
+        : (run.status === 'queued' ? 'הבדיקה ממתינה לתחילת ריצה...' : 'הבדיקה רצה כרגע ב-GitHub Actions... (בדרך כלל כדקה-שתיים)');
       setStatus(
-        dot('run') + ' ' + (run.status === 'queued' ? 'הבדיקה ממתינה לתחילת ריצה...' : 'הבדיקה רצה כרגע ב-GitHub Actions... (בדרך כלל כדקה-שתיים)') + '<br>' +
+        dot('run') + ' ' + label + '<br>' +
         `<a href="${run.html_url}" target="_blank">מעקב חי אחר הריצה ←</a>`,
         'ok'
       );
       continue;
     }
 
+    const cancelled = run.conclusion === 'cancelled';
     const okRun = run.conclusion === 'success';
     setStatus(
-      dot(okRun ? 'ok' : 'fail') + ` הבדיקה הסתיימה (${run.conclusion}).<br>` +
-      `<a href="${run.html_url}" target="_blank">צפייה בתוצאות המלאות (RPS, זמני תגובה, כשלים) ←</a>`,
+      dot(okRun ? 'ok' : 'fail') + (cancelled ? ' הבדיקה נעצרה.' : ` הבדיקה הסתיימה (${run.conclusion}).`) + '<br>' +
+      `<a href="${run.html_url}" target="_blank">${cancelled ? 'צפייה בריצה ←' : 'צפייה בתוצאות המלאות (RPS, זמני תגובה, כשלים) ←'}</a>`,
       okRun ? 'ok' : 'err'
     );
     return;
   }
   setStatus('הפסקתי לעקוב אחרי 30 דקות. אפשר להמשיך ישירות בעמוד ה-Actions של הריפו.', 'err');
 }
+
+const stopBtn = $('stopBtn');
+stopBtn.addEventListener('click', async () => {
+  stopRequested = true;
+  stopBtn.disabled = true;
+  if (currentRunId){
+    setStatus(dot('pending') + ' שולח בקשת עצירה...', 'ok');
+    await requestCancel();
+  } else {
+    setStatus(dot('pending') + ' העצירה תתבצע ברגע שהריצה תתחיל...', 'ok');
+  }
+});
 
 btn.addEventListener('click', async () => {
   const repo = $('repo').value.trim();
@@ -280,6 +313,7 @@ btn.addEventListener('click', async () => {
   }
 
   btn.disabled = true;
+  currentRunId = null; stopRequested = false; cancelSent = false; curRepo = repo; curToken = token;
   const startedAt = new Date().toISOString();
   setStatus(dot('pending') + ' שולח בקשת הפעלה ל-GitHub...', 'ok');
 
@@ -290,6 +324,7 @@ btn.addEventListener('click', async () => {
     });
 
     if (res.status === 204){
+      stopBtn.disabled = false; stopBtn.style.display = 'block';
       setStatus(dot('pending') + ' הבדיקה הופעלה! מחפש את הריצה...', 'ok');
       await pollRun(repo, token, startedAt);
     } else if (res.status === 401 || res.status === 403){
@@ -304,6 +339,7 @@ btn.addEventListener('click', async () => {
     setStatus('שגיאת רשת: ' + e.message, 'err');
   } finally {
     btn.disabled = false;
+    stopBtn.style.display = 'none';
   }
 });
 </script>
