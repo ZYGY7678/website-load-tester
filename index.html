@@ -233,8 +233,8 @@ async function gh(path, token, opts={}){
 }
 
 async function pollRun(repo, token, afterISO){
-  for (let i=0; i<15; i++){
-    await new Promise(r => setTimeout(r, 2000));
+  for (let i=0; i<360; i++){
+    await new Promise(r => setTimeout(r, i < 10 ? 2000 : 5000));
     const res = await gh(`/repos/${repo}/actions/workflows/load-test.yml/runs?per_page=5`, token);
     if (!res.ok) continue;
     const data = await res.json();
@@ -243,7 +243,7 @@ async function pollRun(repo, token, afterISO){
 
     if (run.status !== 'completed'){
       setStatus(
-        dot('run') + ' הבדיקה רצה כרגע ב-GitHub Actions...<br>' +
+        dot('run') + ' ' + (run.status === 'queued' ? 'הבדיקה ממתינה לתחילת ריצה...' : 'הבדיקה רצה כרגע ב-GitHub Actions... (בדרך כלל כדקה-שתיים)') + '<br>' +
         `<a href="${run.html_url}" target="_blank">מעקב חי אחר הריצה ←</a>`,
         'ok'
       );
@@ -258,7 +258,7 @@ async function pollRun(repo, token, afterISO){
     );
     return;
   }
-  setStatus(statusEl.innerHTML + '<br><span class="hint">עדיין בתהליך — אפשר להמשיך לעקוב ישירות בעמוד ה-Actions של הריפו.</span>', 'ok');
+  setStatus('הפסקתי לעקוב אחרי 30 דקות. אפשר להמשיך ישירות בעמוד ה-Actions של הריפו.', 'err');
 }
 
 btn.addEventListener('click', async () => {
