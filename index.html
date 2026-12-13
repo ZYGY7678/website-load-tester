@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>בדיקת עומס לאתר</title>
+<style>
+  :root{
+    --bg:#0e1210;
+    --panel:#151a17;
+    --panel-2:#1b211d;
+    --line:#2a3129;
+    --text:#e7ede8;
+    --muted:#8ea18f;
+    --accent:#5fd68a;
+    --accent-dim:#2f5d42;
+    --danger:#e2726a;
+    --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(circle at 15% 0%, rgba(95,214,138,0.07), transparent 40%),
+      var(--bg);
+    color:var(--text);
+    font-family:var(--sans);
+    padding:40px 20px 80px;
+    display:flex;
+    justify-content:center;
+  }
+  .wrap{width:100%;max-width:640px;}
+  header{margin-bottom:28px;}
+  .tag{
+    font-family:var(--mono);
+    font-size:12.5px;
+    color:var(--accent);
+    letter-spacing:.02em;
+    margin:0 0 10px;
+  }
+  h1{
+    font-size:26px;
+    line-height:1.3;
+    margin:0 0 8px;
+    font-weight:650;
+  }
+  .sub{color:var(--muted);font-size:14.5px;line-height:1.6;margin:0;}
+  .card{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:22px;
+    margin-top:18px;
+  }
+  .card h2{
+    font-size:13px;
+    text-transform:none;
+    color:var(--muted);
+    margin:0 0 16px;
+    font-weight:600;
+    font-family:var(--mono);
+  }
+  label{
+    display:block;
+    font-size:13.5px;
+    color:var(--text);
+    margin-bottom:6px;
+  }
+  .hint{color:var(--muted);font-size:12.5px;margin-top:4px;}
+  input[type=text], input[type=password], input[type=number]{
+    width:100%;
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    color:var(--text);
+    border-radius:7px;
+    padding:10px 12px;
+    font-size:14.5px;
+    font-family:var(--mono);
+    outline:none;
+    transition:border-color .15s;
+  }
+  input:focus{border-color:var(--accent);}
+  .row{margin-bottom:16px;}
+  .grid3{
+    display:grid;
+    grid-template-columns:1fr 1fr 1fr;
+    gap:12px;
+  }
+  @media (max-width:520px){ .grid3{grid-template-columns:1fr;} }
+  .checkbox-row{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    margin-top:10px;
+  }
+  .checkbox-row input{width:16px;height:16px;}
+  .checkbox-row label{margin:0;color:var(--muted);font-size:13px;}
+  button{
+    width:100%;
+    background:var(--accent);
+    color:#07140d;
+    border:none;
+    border-radius:7px;
+    padding:13px;
+    font-size:15px;
+    font-weight:650;
+    cursor:pointer;
+    margin-top:6px;
+    transition:filter .15s, transform .1s;
+  }
+  button:hover{filter:brightness(1.07);}
+  button:active{transform:scale(0.99);}
+  button:disabled{background:var(--line);color:var(--muted);cursor:not-allowed;}
+  .status{
+    margin-top:18px;
+    border-radius:8px;
+    padding:14px 16px;
+    font-size:13.5px;
+    line-height:1.7;
+    display:none;
+    font-family:var(--mono);
+    white-space:pre-wrap;
+    word-break:break-word;
+  }
+  .status.show{display:block;}
+  .status.ok{background:rgba(95,214,138,0.08); border:1px solid var(--accent-dim); color:var(--text);}
+  .status.err{background:rgba(226,114,106,0.08); border:1px solid #5b2c28; color:var(--text);}
+  .status a{color:var(--accent);}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:6px;position:relative;top:-1px;}
+  .dot.pending{background:#d8b35a;}
+  .dot.run{background:var(--accent);box-shadow:0 0 0 0 rgba(95,214,138,.6);animation:pulse 1.4s infinite;}
+  .dot.ok{background:var(--accent);}
+  .dot.fail{background:var(--danger);}
+  @keyframes pulse{
+    0%{box-shadow:0 0 0 0 rgba(95,214,138,.5);}
+    70%{box-shadow:0 0 0 7px rgba(95,214,138,0);}
+    100%{box-shadow:0 0 0 0 rgba(95,214,138,0);}
+  }
+  footer{margin-top:22px;color:var(--muted);font-size:12px;text-align:center;line-height:1.7;}
+  footer a{color:var(--muted);}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <p class="tag">// load-test console</p>
+    <h1>כמה עומס האתר שלך מסוגל לספוג?</h1>
+    <p class="sub">הממשק הזה מפעיל את ה-workflow שבריפו שלך ב-GitHub (k6) ומדמה כניסות מרובות לכתובת שתזין.</p>
+  </header>
+
+  <div class="card">
+    <h2>פרטי הריפו</h2>
+    <div class="row">
+      <label for="repo">ריפו (owner/repo)</label>
+      <input type="text" id="repo" value="ZYGY7678/website-load-tester">
+    </div>
+    <div class="row">
+      <label for="token">GitHub Token</label>
+      <input type="password" id="token" placeholder="ghp_...">
+      <p class="hint">הטוקן נשאר רק בדפדפן שלך ונשלח ישירות ל-GitHub — הוא לא עובר דרכי. אל תשתף את הדף הזה עם אף אחד כשהוא מלא.</p>
+      <div class="checkbox-row">
+        <input type="checkbox" id="remember">
+        <label for="remember">זכור בדפדפן הזה (נשמר כטקסט גלוי ב-localStorage)</label>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>פרטי הבדיקה</h2>
+    <div class="row">
+      <label for="url">כתובת האתר לבדיקה</label>
+      <input type="text" id="url" placeholder="https://example.com">
+    </div>
+    <div class="row grid3">
+      <div>
+        <label for="vus">גולשים במקביל</label>
+        <input type="number" id="vus" value="1000" min="1">
+      </div>
+      <div>
+        <label for="duration">משך עומס</label>
+        <input type="text" id="duration" value="30s">
+      </div>
+      <div>
+        <label for="rampup">עלייה הדרגתית</label>
+        <input type="text" id="rampup" value="15s">
+      </div>
+    </div>
+    <button id="runBtn">הפעל בדיקת עומס</button>
+  </div>
+
+  <div class="status" id="status"></div>
+
+  <footer>
+    עובד מול <span id="repoLabel">GitHub</span> דרך ה-workflow <code>load-test.yml</code>.<br>
+    לתוצאות המלאות (RPS, זמני תגובה, אחוזי כשל) — עמוד ה-Run בגיטהב.
+  </footer>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const statusEl = $('status');
+const btn = $('runBtn');
+
+// טעינת טוקן שמור, אם יש
+const savedToken = localStorage.getItem('lt_token');
+if (savedToken) { $('token').value = savedToken; $('remember').checked = true; }
+const savedRepo = localStorage.getItem('lt_repo');
+if (savedRepo) { $('repo').value = savedRepo; }
+
+function setStatus(html, cls){
+  statusEl.className = 'status show ' + cls;
+  statusEl.innerHTML = html;
+}
+
+function dot(kind){
+  return '<span class="dot ' + kind + '"></span>';
+}
+
+async function gh(path, token, opts={}){
+  const res = await fetch('https://api.github.com' + path, {
+    ...opts,
+    headers: {
+      'Authorization': 'Bearer ' + token,
+      'Accept': 'application/vnd.github+json',
+      ...(opts.body ? {'Content-Type':'application/json'} : {}),
+      ...(opts.headers||{})
+    }
+  });
+  return res;
+}
+
+async function pollRun(repo, token, afterISO){
+  for (let i=0; i<15; i++){
+    await new Promise(r => setTimeout(r, 2000));
+    const res = await gh(`/repos/${repo}/actions/workflows/load-test.yml/runs?per_page=5`, token);
+    if (!res.ok) continue;
+    const data = await res.json();
+    const run = (data.workflow_runs||[]).find(r => new Date(r.created_at) >= new Date(afterISO));
+    if (!run) continue;
+
+    if (run.status !== 'completed'){
+      setStatus(
+        dot('run') + ' הבדיקה רצה כרגע ב-GitHub Actions...<br>' +
+        `<a href="${run.html_url}" target="_blank">מעקב חי אחר הריצה ←</a>`,
+        'ok'
+      );
+      continue;
+    }
+
+    const okRun = run.conclusion === 'success';
+    setStatus(
+      dot(okRun ? 'ok' : 'fail') + ` הבדיקה הסתיימה (${run.conclusion}).<br>` +
+      `<a href="${run.html_url}" target="_blank">צפייה בתוצאות המלאות (RPS, זמני תגובה, כשלים) ←</a>`,
+      okRun ? 'ok' : 'err'
+    );
+    return;
+  }
+  setStatus(statusEl.innerHTML + '<br><span class="hint">עדיין בתהליך — אפשר להמשיך לעקוב ישירות בעמוד ה-Actions של הריפו.</span>', 'ok');
+}
+
+btn.addEventListener('click', async () => {
+  const repo = $('repo').value.trim();
+  const token = $('token').value.trim();
+  const url = $('url').value.trim();
+  const vus = $('vus').value.trim();
+  const duration = $('duration').value.trim();
+  const rampup = $('rampup').value.trim();
+
+  if (!repo || !token){ setStatus('צריך למלא ריפו וטוקן.', 'err'); return; }
+  if (!/^https?:\/\//.test(url)){ setStatus('כתובת האתר חייבת להתחיל ב-http:// או https://', 'err'); return; }
+
+  if ($('remember').checked){
+    localStorage.setItem('lt_token', token);
+    localStorage.setItem('lt_repo', repo);
+  } else {
+    localStorage.removeItem('lt_token');
+  }
+
+  btn.disabled = true;
+  const startedAt = new Date().toISOString();
+  setStatus(dot('pending') + ' שולח בקשת הפעלה ל-GitHub...', 'ok');
+
+  try{
+    const res = await gh(`/repos/${repo}/actions/workflows/load-test.yml/dispatches`, token, {
+      method:'POST',
+      body: JSON.stringify({ ref:'main', inputs:{ url, vus, duration, ramp_up: rampup } })
+    });
+
+    if (res.status === 204){
+      setStatus(dot('pending') + ' הבדיקה הופעלה! מחפש את הריצה...', 'ok');
+      await pollRun(repo, token, startedAt);
+    } else if (res.status === 401 || res.status === 403){
+      setStatus('הטוקן לא תקין או שאין לו הרשאת workflow על הריפו הזה.', 'err');
+    } else if (res.status === 404){
+      setStatus('הריפו, ה-workflow או ה-branch לא נמצאו. ודא ש-"' + repo + '" נכון ושיש קובץ load-test.yml בענף main.', 'err');
+    } else {
+      const t = await res.text();
+      setStatus('שגיאה מ-GitHub (' + res.status + '): ' + t, 'err');
+    }
+  } catch(e){
+    setStatus('שגיאת רשת: ' + e.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
