@@ -3,14 +3,13 @@ import { check, sleep } from 'k6';
 
 const TARGET_URL = __ENV.TARGET_URL;
 const VUS = parseInt(__ENV.VUS || '1000', 10);
-const DURATION = __ENV.DURATION || '30s';
-const RAMP_UP = __ENV.RAMP_UP || '15s';
+const RAMP_UP = '10s';     // עלייה הדרגתית קבועה, לא לזנק ישר לכל העומס
+const MAX_RUN = '5h40m';   // "אינסופי" לכל צורך מעשי - נעצר רק כשלוחצים עצור
 
 export const options = {
   stages: [
     { duration: RAMP_UP, target: VUS }, // עלייה הדרגתית
-    { duration: DURATION, target: VUS }, // עומס מלא
-    { duration: '5s', target: 0 },       // ירידה
+    { duration: MAX_RUN, target: VUS }, // עומס מלא, רץ עד שעוצרים ידנית
   ],
   // לא מפילים את הריצה אם יש כשלים - רוצים לראות את התוצאה גם אם האתר קורס
   thresholds: {
@@ -31,7 +30,6 @@ export function handleSummary(data) {
   const summary = `
 כתובת שנבדקה: ${TARGET_URL}
 מספר גולשים מקביליים (יעד): ${VUS}
-משך עומס מלא: ${DURATION}
 
 סה"כ בקשות שנשלחו: ${m.http_reqs ? m.http_reqs.values.count : 'N/A'}
 בקשות לשנייה (ממוצע): ${m.http_reqs ? m.http_reqs.values.rate.toFixed(2) : 'N/A'}

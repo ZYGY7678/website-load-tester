@@ -176,19 +176,10 @@
       <label for="url">כתובת האתר לבדיקה</label>
       <input type="text" id="url" placeholder="https://example.com">
     </div>
-    <div class="row grid3">
-      <div>
-        <label for="vus">גולשים במקביל</label>
-        <input type="number" id="vus" value="1000" min="1">
-      </div>
-      <div>
-        <label for="duration">משך עומס</label>
-        <input type="text" id="duration" value="30s">
-      </div>
-      <div>
-        <label for="rampup">עלייה הדרגתית</label>
-        <input type="text" id="rampup" value="15s">
-      </div>
+    <div class="row">
+      <label for="vus">גולשים במקביל</label>
+      <input type="number" id="vus" value="1000" min="1">
+      <p class="hint">הבדיקה עולה בהדרגה לעומס הזה ואז ממשיכה ברצף, בלי הפסקה — עד שתלחץ "עצור בדיקה".</p>
     </div>
     <button id="runBtn">הפעל בדיקת עומס</button>
     <button id="stopBtn" class="stop" style="display:none">עצור בדיקה</button>
@@ -248,8 +239,8 @@ async function requestCancel(){
 }
 
 async function pollRun(repo, token, afterISO){
-  for (let i=0; i<360; i++){
-    await new Promise(r => setTimeout(r, i < 10 ? 2000 : 5000));
+  for (let i=0; i<2200; i++){
+    await new Promise(r => setTimeout(r, i < 10 ? 2000 : 10000));
     const res = await gh(`/repos/${repo}/actions/workflows/load-test.yml/runs?per_page=5`, token);
     if (!res.ok) continue;
     const data = await res.json();
@@ -261,7 +252,7 @@ async function pollRun(repo, token, afterISO){
 
     if (run.status !== 'completed'){
       const label = stopRequested ? 'עוצר את הבדיקה...'
-        : (run.status === 'queued' ? 'הבדיקה ממתינה לתחילת ריצה...' : 'הבדיקה רצה כרגע ב-GitHub Actions... (בדרך כלל כדקה-שתיים)');
+        : (run.status === 'queued' ? 'הבדיקה ממתינה לתחילת ריצה...' : 'הבדיקה רצה ברצף ב-GitHub Actions — תמשיך עד שתלחץ "עצור בדיקה".');
       setStatus(
         dot('run') + ' ' + label + '<br>' +
         `<a href="${run.html_url}" target="_blank">מעקב חי אחר הריצה ←</a>`,
@@ -279,7 +270,7 @@ async function pollRun(repo, token, afterISO){
     );
     return;
   }
-  setStatus('הפסקתי לעקוב אחרי 30 דקות. אפשר להמשיך ישירות בעמוד ה-Actions של הריפו.', 'err');
+  setStatus('הפסקתי לעקוב (6 שעות). הבדיקה עצמה תימשך — ניתן להמשיך לעקוב או לעצור ישירות בעמוד ה-Actions של הריפו.', 'err');
 }
 
 const stopBtn = $('stopBtn');
@@ -299,8 +290,7 @@ btn.addEventListener('click', async () => {
   const token = $('token').value.trim();
   const url = $('url').value.trim();
   const vus = $('vus').value.trim();
-  const duration = $('duration').value.trim();
-  const rampup = $('rampup').value.trim();
+
 
   if (!repo || !token){ setStatus('צריך למלא ריפו וטוקן.', 'err'); return; }
   if (!/^https?:\/\//.test(url)){ setStatus('כתובת האתר חייבת להתחיל ב-http:// או https://', 'err'); return; }
@@ -320,7 +310,7 @@ btn.addEventListener('click', async () => {
   try{
     const res = await gh(`/repos/${repo}/actions/workflows/load-test.yml/dispatches`, token, {
       method:'POST',
-      body: JSON.stringify({ ref:'main', inputs:{ url, vus, duration, ramp_up: rampup } })
+      body: JSON.stringify({ ref:'main', inputs:{ url, vus } })
     });
 
     if (res.status === 204){
